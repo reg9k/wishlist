@@ -37,7 +37,7 @@ The original copyright notice, (c) 2023 grulex, and the MIT license text are ret
 
 Compared with upstream, this fork adds and hardens:
 
-- **Marketplace parser** for Wildberries, Ozon, Yandex Market and AliExpress, including `ali.click` short links, with a browser-parser relay for marketplace pages.
+- **Marketplace parser** for Wildberries, Ozon, Yandex Market and AliExpress, including `ali.click` short links, with a [browser-parser relay](https://github.com/reg9k/marketplace-parser) for marketplace pages.
 - **Manual item ordering** (drag and drop) with a unique position inside each wishlist.
 - **Wishlist rating toggle** (`show_rating`): the owner can show or hide position numbers on item photos.
 - **Telegram auth hardening**: `initData` HMAC validation plus an `auth_date` TTL; in the mini app the token is exchanged server-side for an HttpOnly session cookie, so `initData` never stays in the URL.
@@ -94,7 +94,7 @@ Telegram Mini App для вишлистов: создавайте списки �
 
 По сравнению с upstream добавлено и усилено:
 
-- **Парсер маркетплейсов** для Wildberries, Ozon, Яндекс Маркета и AliExpress, включая короткие ссылки `ali.click`, с браузерным relay для страниц маркетплейсов.
+- **Парсер маркетплейсов** для Wildberries, Ozon, Яндекс Маркета и AliExpress, включая короткие ссылки `ali.click`, с [браузерным relay](https://github.com/reg9k/marketplace-parser) для страниц маркетплейсов.
 - **Ручная сортировка позиций** (drag and drop) с уникальной позицией внутри вишлиста.
 - **Переключатель рейтинга вишлиста** (`show_rating`): владелец может показывать или скрывать номера позиций на фото товаров.
 - **Усиление авторизации Telegram**: проверка HMAC для `initData` и TTL для `auth_date`; в мини-аппе токен обменивается на сервере на HttpOnly cookie-сессию, поэтому `initData` не остаётся в URL.
