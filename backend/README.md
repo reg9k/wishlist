@@ -18,7 +18,7 @@ Backend API, Telegram bot and product-link parser for a Telegram Mini App wishli
 
 - Title, description, price and image extraction for Wildberries, Ozon, Yandex Market and AliExpress links, including `ali.click` short links.
 - Marketplace pages are rendered by an optional browser-parser relay (`BROWSER_PARSER_URL`); other links are fetched over plain HTTP.
-- SSRF protection for every outbound request: private, loopback, link-local, CGNAT/tailnet, ULA, 6to4 and NAT64 addresses are rejected, DNS is re-checked at dial time and every redirect hop is validated.
+- SSRF protection for the parser's outbound HTTP requests: private, loopback, link-local, CGNAT/tailnet, ULA, 6to4 and NAT64 addresses are rejected, DNS is re-checked at dial time and every redirect hop is validated.
 - `/api/parse_link` is rate-limited per user (10 requests per minute, burst 10 by default) and image downloads are size-capped.
 
 **Telegram bot**

@@ -41,7 +41,7 @@ Compared with upstream, this fork adds and hardens:
 - **Manual item ordering** (drag and drop) with a unique position inside each wishlist.
 - **Wishlist rating toggle** (`show_rating`): the owner can show or hide position numbers on item photos.
 - **Telegram auth hardening**: `initData` HMAC validation plus an `auth_date` TTL; in the mini app the token is exchanged server-side for an HttpOnly session cookie, so `initData` never stays in the URL.
-- **SSRF protection** for all outbound requests (private, loopback, CGNAT/tailnet, ULA, 6to4 and NAT64 addresses are rejected, DNS is re-checked at dial time, and every redirect hop is validated) and a **rate limit** on `/api/parse_link`.
+- **SSRF protection** for product-link fetching in the marketplace parser (private, loopback, CGNAT/tailnet, ULA, 6to4 and NAT64 addresses are rejected, DNS is re-checked at dial time, and every redirect hop is validated) and a **rate limit** on `/api/parse_link`.
 - **Transactional database integrity**: foreign keys with explicit `ON DELETE` behaviour, a deferrable unique `(wishlist_id, position)` constraint and a single default wishlist per user.
 - **Least-privilege database role** helper (`scripts/db-roles.sh`) so the app can run without DDL rights.
 - **Bot reliability**: bounded parse queue with per-chat FIFO, `429 retry_after` handling and a supervisor that restarts polling with backoff.
@@ -98,7 +98,7 @@ Telegram Mini App для вишлистов: создавайте списки �
 - **Ручная сортировка позиций** (drag and drop) с уникальной позицией внутри вишлиста.
 - **Переключатель рейтинга вишлиста** (`show_rating`): владелец может показывать или скрывать номера позиций на фото товаров.
 - **Усиление авторизации Telegram**: проверка HMAC для `initData` и TTL для `auth_date`; в мини-аппе токен обменивается на сервере на HttpOnly cookie-сессию, поэтому `initData` не остаётся в URL.
-- **SSRF-защита** всех исходящих запросов (приватные, loopback, CGNAT/tailnet, ULA, 6to4 и NAT64 адреса отклоняются, DNS перепроверяется при dial, каждый редирект валидируется) и **рейт-лимит** на `/api/parse_link`.
+- **SSRF-защита** при разборе ссылок на товары в парсере маркетплейсов (приватные, loopback, CGNAT/tailnet, ULA, 6to4 и NAT64 адреса отклоняются, DNS перепроверяется при dial, каждый редирект валидируется) и **рейт-лимит** на `/api/parse_link`.
 - **Транзакционная целостность БД**: внешние ключи с явным `ON DELETE`, отложенный уникальный ключ `(wishlist_id, position)` и один default-вишлист на пользователя.
 - **Роль БД с минимальными правами** — скрипт `scripts/db-roles.sh`, чтобы приложение работало без прав на DDL.
 - **Надёжность бота**: очередь разбора с ограничением и FIFO на чат, обработка `429 retry_after` и супервизор, перезапускающий polling с backoff.
