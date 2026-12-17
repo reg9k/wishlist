@@ -1,23 +1,35 @@
-/** /src/lib/other.js **/
-import { env } from '$lib/env'
+import { env } from '$lib/env.js';
+import { getToken } from '$lib/server/auth.js';
 
-export async function load({ cookies, request }) {
-    let token = cookies.get("tg_init_data");
-    if (env.TG_DEV_INIT_DATA_BASE64) {
-        token = env.TG_DEV_INIT_DATA_BASE64;
+const BACKEND = env.BACKEND_HOST || 'http://backend:8080';
+const SSR_FETCH_TIMEOUT_MS = 10000;
+
+export async function load({ cookies }) {
+    // FE-01: token comes only from the HttpOnly cookie (set by hooks.server.js / auth/session).
+    const token = getToken(cookies);
+
+    let profile = null;
+    if (token) {
+        try {
+            const resp = await fetch(BACKEND + '/api/profile', {
+                headers: {
+                    'authorization': token,
+                },
+                signal: AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS),
+            });
+            if (resp.ok) {
+                const json = await resp.json();
+                if (json && typeof json === 'object') {
+                    profile = json;
+                }
+            }
+        } catch (e) {
+            // FE-03: backend/profile failure must not turn the whole page into a 500.
+            profile = null;
+        }
     }
-    // get header Sf-Ipcountry
-    // let country = request.headers.get('CF-IPCountry');
-    // console.log('country', country);
-
-    let resp = await fetch(env.BACKEND_HOST + '/api/profile', {
-        headers: {
-            'authorization': token,
-        },
-    });
-    let profile = await resp.json();
 
     return {
-        profile: profile,
-    }
+        profile,
+    };
 }

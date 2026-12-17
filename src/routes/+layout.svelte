@@ -1,18 +1,23 @@
 <script>
   import { navigating } from "$app/stores";
   import DefaultTheme from "./DefaultTheme.svelte";
-  import { setupI18n, isLoading, _ } from '$lib/i18n';
+  import { setupI18n, _ } from '$lib/i18n';
   import { onMount } from "svelte";
   import tinycolor from 'tinycolor2';
+  import { getWebApp } from '$lib/telegram.js';
 
   let isOpenedByTelegram = false;
   onMount(() => {
-    isOpenedByTelegram = window.Telegram.WebApp.platform !== "unknown";
-    let lang = window.Telegram.WebApp.initDataUnsafe.user?.language_code
+    // FE-09: guard everything Telegram-related — the SDK may be absent/blocked.
+    const wa = getWebApp();
+    isOpenedByTelegram = !!(wa && wa.platform !== "unknown");
+    let lang = wa && wa.initDataUnsafe && wa.initDataUnsafe.user && wa.initDataUnsafe.user.language_code;
     if (!lang) {
       lang = 'en'
     }
     setupI18n({ withLocale: lang });
+
+    if (!wa) return;
 
     const resolveBackgroundColor = () => {
       let bgColor = window.getComputedStyle(document.documentElement).getPropertyValue('--tg-theme-bg-color');
@@ -22,17 +27,26 @@
       if (bgColor.getBrightness() < bgSecondaryColor.getBrightness()) {
         document.documentElement.style.setProperty('--tg-theme-bg-color', bgSecondaryColor.toString());
         document.documentElement.style.setProperty('--tg-theme-secondary-bg-color', bgColor.toString());
-        window.Telegram.WebApp.setHeaderColor('secondary_bg_color');
+        if (typeof wa.setHeaderColor === 'function') {
+          wa.setHeaderColor('secondary_bg_color');
+        }
       }
     };
     resolveBackgroundColor();
 
-    Telegram.WebApp.onEvent("themeChanged", resolveBackgroundColor);
+    if (typeof wa.onEvent === "function") {
+      wa.onEvent("themeChanged", resolveBackgroundColor);
+    }
+    return () => {
+      if (typeof wa.offEvent === "function") {
+        wa.offEvent("themeChanged", resolveBackgroundColor);
+      }
+    };
   });
 </script>
 
 <main>
-  {#if $navigating || isLoading}
+  {#if $navigating}
     <section>{$_('app.loading')}...</section>
   {:else}
     <slot />

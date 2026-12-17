@@ -8,7 +8,9 @@ const config = {
 		// See https://kit.svelte.dev/docs/adapters for more information about adapters.
 		adapter: adapter(),
 		csrf: {
-			checkOrigin: false, // todo
+			// FE-04: reject cross-site form POSTs (SvelteKit default). Requires ORIGIN in
+			// .env to match the public URL the browser uses (dev: current tunnel URL).
+			checkOrigin: true
 		},
 	}
 };

@@ -6,6 +6,11 @@ const usernamePattern = /(?<=^|\s)@([\w.]+)(?<!\.)/gi;
 // Sanitize all HTML tags and attributes
 // and adding links to URLs
 const safetySanitizeWithLinks = (str) => {
+    if (str === null || str === undefined) {
+        return "";
+    }
+    str = String(str);
+
     // replace urls for <a> tags
     str = str.replace(urlPattern, '<a href="$1" target="_blank">$1</a>');
 
@@ -25,4 +30,20 @@ const safetySanitizeWithLinks = (str) => {
 
 
 
-export { safetySanitizeWithLinks };
+// FE-07: only allow http(s) links in href (blocks javascript:/data: XSS).
+const safeExternalUrl = (value) => {
+    if (!value) {
+        return '';
+    }
+    try {
+        const u = new URL(String(value));
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+            return '';
+        }
+        return u.href;
+    } catch (e) {
+        return '';
+    }
+};
+
+export { safetySanitizeWithLinks, safeExternalUrl };

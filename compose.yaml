@@ -1,0 +1,65 @@
+services:
+  pgwish:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: wishlist
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../go-wishlist/sql/0_init.sql:/docker-entrypoint-initdb.d/0_init.sql:ro
+    networks: [wishnet]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U postgres -d wishlist"]
+      interval: 5s
+      retries: 20
+
+  backend:
+    build: ../go-wishlist
+    ports:
+      - "127.0.0.1:8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file: ../go-wishlist/.env
+    environment:
+      - PG_HOST=pgwish
+      - BROWSER_PARSER_URL=http://172.18.0.1:11082
+    restart: unless-stopped
+    expose:
+      - "8080"
+    networks: [wishnet]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  front:
+    image: nginx:alpine
+    container_name: tgwish-front
+    restart: unless-stopped
+    volumes:
+      - ./nginx-front.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:8082:80"
+    depends_on: [miniapp]
+    networks: [wishnet]
+
+  miniapp:
+    build:
+      context: .
+      dockerfile: Dockerfile.vps
+    env_file: .env
+    restart: unless-stopped
+    expose:
+      - "3000"
+    networks: [wishnet]
+
+volumes:
+  pgdata:
+
+networks:
+  wishnet:
+    name: wishnet

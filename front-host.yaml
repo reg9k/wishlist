@@ -1,0 +1,8 @@
+services:
+  tgwish-front:
+    image: nginx:alpine
+    container_name: tgwish-front
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./nginx-front-main.conf:/etc/nginx/nginx.conf:ro

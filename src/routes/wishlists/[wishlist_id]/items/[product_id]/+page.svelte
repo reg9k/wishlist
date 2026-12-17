@@ -1,6 +1,7 @@
 <script>
   import { onMount } from "svelte";
   import { goto as gotoRoute, invalidateAll } from "$app/navigation";
+  import { withInit } from "$lib/nav.js";
   import { _ } from "$lib/i18n";
   import BsBagCheck from "svelte-icons-pack/bs/BsBagCheck";
   import BsBagX from "svelte-icons-pack/bs/BsBagX";
@@ -11,6 +12,8 @@
   import BsPencilSquare from "svelte-icons-pack/bs/BsPencilSquare";
   import PresentSvg from "$lib/svg/PresentSvg.svelte";
   import {getMinSize} from "$lib/resizer.js";
+  import { safeExternalUrl } from "$lib/safety_html.js";
+  import { setBackButton, isTelegramWebApp, showAlertSafe, showPopupSafe } from "$lib/telegram.js";
 
   /** @type {import('./$types').PageData} */
   export let data;
@@ -20,28 +23,20 @@
   let isOwner = data.wishlist.wishlist.is_my_wishlist;
   let isBooked = item.is_booked;
   let isBookedByCurrentUser = item.is_booked_by_current_user;
+  let productLink = safeExternalUrl(product.url);
 
   const goBack = () => {
-    window.Telegram.WebApp.BackButton.hide();
-    gotoRoute("/wishlists/" + data.wishlist.wishlist.id);
+    gotoRoute(withInit("/wishlists/" + data.wishlist.wishlist.id));
   };
 
   const goEdit = () => {
-    gotoRoute(`/wishlists/${data.wishlist.wishlist.id}/items/${item.product.id}/edit`);
+    gotoRoute(withInit(`/wishlists/${data.wishlist.wishlist.id}/items/${item.product.id}/edit`));
   };
 
   onMount(() => {
-    const isTgInitialized = window.Telegram.WebApp.initData !== "";
-    if (isTgInitialized) {
-      const tgApp = window.Telegram.WebApp;
-      const backButton = tgApp.BackButton;
-      if (window.backButtonFunction) {
-        backButton.offClick(window.backButtonFunction);
-      }
-      backButton.onClick(goBack);
-      window.backButtonFunction = goBack;
-      backButton.show();
-    }
+    if (!isTelegramWebApp()) return;
+    // FE-09: dispose the BackButton handler when the page is destroyed.
+    return setBackButton(goBack);
   });
 
   let removeInProgress = false;
@@ -73,7 +68,7 @@
   };
 
   const showBookedAlert = async () => {
-    window.Telegram.WebApp.showAlert($_('app.already_booked'));
+    showAlertSafe($_('app.already_booked'));
   };
 
   const book = async () => {
@@ -140,23 +135,10 @@
       }),
     });
     if (response.status === 200) {
-      window.Telegram.WebApp.showAlert($_('app.wish_copied'));
+      showAlertSafe($_('app.wish_copied'));
       await invalidateAll();
     }
     copyToMyWishlistInProgress = false;
-  };
-
-  const mustPmAccess = (callback) => {
-    const grantAccess = (allowed) => {
-      if (allowed) {
-        callback();
-      }
-    };
-    if (window.Telegram.WebApp.platform === "ios" || window.Telegram.WebApp.platform === "android") {
-      window.Telegram.WebApp.requestWriteAccess(grantAccess);
-    } else {
-      callback();
-    }
   };
 
   const showDialog = async (title, message, button, callback) => {
@@ -165,9 +147,44 @@
       message: message,
       buttons: [{ type: "cancel" }, button],
     };
-    await window.Telegram.WebApp.showPopup(params, callback);
+    await showPopupSafe(params, callback);
   };
 
+  const currencySymbols = {
+    RUB: "₽",
+    USD: "$",
+    EUR: "€",
+  };
+  const formatPrice = (price) => {
+    if (!price) {
+      return "";
+    }
+    const rawAmount = (price.amount !== undefined && price.amount !== null && price.amount !== "")
+      ? price.amount
+      : price.number;
+    if (rawAmount === undefined || rawAmount === null || rawAmount === "") {
+      return "";
+    }
+    const amount = Number(rawAmount);
+    if (!Number.isFinite(amount)) {
+      return "";
+    }
+    let formatted;
+    try {
+      formatted = new Intl.NumberFormat("ru-RU", {
+        minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+        maximumFractionDigits: 2,
+      }).format(amount);
+    } catch (e) {
+      formatted = String(amount);
+    }
+    const currency = (price.currency || "").toUpperCase();
+    const symbol = currencySymbols[currency];
+    return symbol ? formatted + " " + symbol : formatted + (currency ? " " + currency : "");
+  };
+  const priceText = (typeof product.price_from === "object" && product.price_from !== null)
+    ? formatPrice(product.price_from)
+    : "";
   const descriptionLines = product.descriptionHtml.split(/\n|\r\n/g).map((v, i) => {
     return { html: v,};
   });
@@ -189,7 +206,12 @@
         </svg>
       {/if}
     </div>
-    <h1>{product.title}</h1>
+    <div class="title-block">
+      <h1>{product.title}</h1>
+      {#if priceText}
+        <p class="price-item">{priceText}</p>
+      {/if}
+    </div>
   </div>
   <div class="btn-block" />
 </section>
@@ -206,7 +228,7 @@
         {$_('app.unbook')}
       </button>
     {:else if !isBooked}
-      <button class="no-fill-button flex-end btn-text" on:click={() => { mustPmAccess(book) }}>
+      <button class="no-fill-button flex-end btn-text" on:click={book}>
         {#if bookInProgress === false}
           <Icon src={BsBagCheck} size="25" />
         {:else}
@@ -247,11 +269,12 @@
       {$_('app.copy_wish')}
     </button>
   {/if}
-  {#if product.url !== ""}
+  {#if productLink}
     <a
       class="no-fill-button flex-end btn-text link-btn"
-      href={product.url}
+      href={productLink}
       target="_blank"
+      rel="noopener noreferrer"
     >
         <Icon src={BsBoxArrowUpRight} size="20" />
       {$_('app.open_wish_link')}
@@ -288,6 +311,15 @@
   }
   .img path {
     fill: var(--tg-theme-hint-color);
+  }
+  .title-block {
+    min-width: 0;
+  }
+  .price-item {
+    color: var(--tg-theme-text-color);
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0.25rem 0 0;
   }
   .btn-block {
     display: flex;

@@ -1,10 +1,9 @@
 import { error } from "@sveltejs/kit";
-import {env} from "$lib/env.js";
+import { env } from "$lib/env.js";
+import { getToken } from "$lib/server/auth.js";
+
 export async function DELETE({ params, cookies }) {
-    let token = cookies.get("tg_init_data");
-    if (env.TG_DEV_INIT_DATA_BASE64) {
-        token = env.TG_DEV_INIT_DATA_BASE64;
-    }
+    const token = getToken(cookies);
     let req = await fetch(env.BACKEND_HOST+`/api/wishlists/${params.wishlist_id}/items/${params.product_id}`, {
         headers: {
             'authorization': token,
@@ -20,10 +19,7 @@ export async function DELETE({ params, cookies }) {
 }
 
 export async function POST({ params, cookies, request }) {
-    let token = cookies.get("tg_init_data");
-    if (env.TG_DEV_INIT_DATA_BASE64) {
-        token = env.TG_DEV_INIT_DATA_BASE64;
-    }
+    const token = getToken(cookies);
     const rJson = await request.json()
     if (rJson.action === 'book') {
         let req = await fetch(env.BACKEND_HOST+`/api/wishlists/${params.wishlist_id}/items/${params.product_id}/book`, {

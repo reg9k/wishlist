@@ -12,12 +12,41 @@
 				return btoa(encode)
 			}
 
-			let tg = window.Telegram.WebApp.initData;
-			tg = base64encode(tg)
-			document.cookie = "tg_init_data="+tg;
-			Telegram.WebApp.setHeaderColor('bg_color');
+			// FE-01/B1: initData never goes into the URL, HTML, window globals or JS-readable cookies.
+			// On every document load (each Telegram WebApp launch) the fresh launch payload is
+			// POSTed to /auth/session; the server keeps the HttpOnly cookie only if it changed.
+			(function () {
+				var tg = window.Telegram && window.Telegram.WebApp;
+				var tgInitData = (tg && tg.initData) || '';
+				if (!tgInitData) return;
 
-			window.Telegram.WebApp.expand();
+				var initB64 = base64encode(tgInitData);
+				window.__tgAuthReady = fetch('/auth/session', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					credentials: 'same-origin',
+					body: JSON.stringify({ init: initB64 })
+				}).then(function (resp) {
+					if (!resp || !resp.ok) return null;
+					return resp.json().catch(function () { return null; });
+				}).then(function (data) {
+					if (!data || !data.changed) return;
+					// Reload once so SSR picks up the renewed cookie; the short time gate prevents
+					// an infinite reload loop if the WebView blocks cookies.
+					var now = Date.now();
+					var last = 0;
+					try { last = parseInt(sessionStorage.getItem('tgwish_auth_reload_at') || '0', 10) || 0; } catch (e) {}
+					if (now - last > 10000) {
+						try { sessionStorage.setItem('tgwish_auth_reload_at', String(now)); } catch (e) {}
+						location.reload();
+					}
+				}).catch(function () { return null; });
+			})();
+
+			if (window.Telegram && window.Telegram.WebApp) {
+				Telegram.WebApp.setHeaderColor('bg_color');
+				window.Telegram.WebApp.expand();
+			}
 		</script>
 
 		<style>

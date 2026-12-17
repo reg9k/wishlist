@@ -1,25 +1,9 @@
 import { dictionary, locale, _, init } from 'svelte-i18n';
 
-let isLoading = false;
-
 init({
     fallbackLocale: 'en',
     initialLocale: 'en',
 });
-
-let dict = {
-    en: {
-        app: {
-            loading: "Loading",
-        }
-    },
-    ru: {
-        app: {
-            loading: "Загрузка",
-        }
-    },
-};
-dictionary.set(dict);
 
 const translates = {
     loading: {
@@ -154,6 +138,70 @@ const translates = {
         en: "Save",
         ru: "Сохранить",
     },
+    saving: {
+        en: "Saving",
+        ru: "Сохранение",
+    },
+    rating_title: {
+        en: "Wishlist rating",
+        ru: "Рейтинг желаний",
+    },
+    rating_hint: {
+        en: "Show numbers on photos",
+        ru: "Показывать номера на фото",
+    },
+    add_wish_action: {
+        en: "Add a wish",
+        ru: "Добавить желание",
+    },
+    product_link: {
+        en: "Product link",
+        ru: "Ссылка на товар",
+    },
+    recognize: {
+        en: "Recognize",
+        ru: "Распознать",
+    },
+    parse_hint: {
+        en: "Paste a product link and tap \"Recognize\".",
+        ru: "Вставьте ссылку на товар и нажмите «Распознать».",
+    },
+    add_manually: {
+        en: "Add manually",
+        ru: "Добавить вручную",
+    },
+    price: {
+        en: "Price",
+        ru: "Цена",
+    },
+    currency: {
+        en: "Currency",
+        ru: "Валюта",
+    },
+    friends: {
+        en: "Friends",
+        ru: "Друзья",
+    },
+    my_wishlists: {
+        en: "My wishlists",
+        ru: "Мои вишлисты",
+    },
+    subscribe: {
+        en: "Subscribe",
+        ru: "Подписаться",
+    },
+    unsubscribe: {
+        en: "Unsubscribe",
+        ru: "Отписаться",
+    },
+    no_friends: {
+        en: "No one here yet. Open a friend's wishlist link and subscribe.",
+        ru: "Пока никого нет. Откройте ссылку на вишлист друга и подпишитесь.",
+    },
+    no_my_wishlists: {
+        en: "You don't have wishlists yet.",
+        ru: "У вас пока нет вишлистов.",
+    },
     booking_available: {
         en: "Booking is available",
         ru: "Можно забронировать",
@@ -164,23 +212,30 @@ const translates = {
     }
 };
 
-function setupI18n({ withLocale: _locale } = { withLocale: 'en' }) {
-    isLoading = true;
-
-    if (!dict[_locale]) {
-        _locale = 'en';
-    }
-    for (let key in translates){
-        let value = translates[key];
-        let translate = value[_locale];
+function buildDictionary(_locale) {
+    const app = {};
+    for (let key in translates) {
+        const value = translates[key];
+        const translate = value[_locale];
         if (!translate) {
             console.warn(`No translation for ${key} in ${_locale}`);
         }
-        dict[_locale].app[key] = translate;
+        app[key] = translate;
     }
-    dictionary.set(dict);
-    locale.set(_locale);
-    isLoading = false;
+    return { app };
 }
 
-export { _, setupI18n, isLoading };
+// FE-06: the full dictionary is built synchronously at module load, so SSR and the
+// very first client render use real strings instead of raw keys (`app.wishes`, ...).
+// Before this, only `app.loading` existed until setupI18n() ran inside onMount.
+const dict = {
+    en: buildDictionary('en'),
+    ru: buildDictionary('ru'),
+};
+dictionary.set(dict);
+
+function setupI18n({ withLocale } = { withLocale: 'en' }) {
+    locale.set(dict[withLocale] ? withLocale : 'en');
+}
+
+export { _, setupI18n };
