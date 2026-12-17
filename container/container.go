@@ -14,6 +14,7 @@ import (
 	productStore "github.com/grulex/go-wishlist/pkg/product/storage/postgres"
 	subscribeSrv "github.com/grulex/go-wishlist/pkg/subscribe/service"
 	subscribeStore "github.com/grulex/go-wishlist/pkg/subscribe/storage/postgres"
+	"github.com/grulex/go-wishlist/pkg/txctx"
 	userSrv "github.com/grulex/go-wishlist/pkg/user/service"
 	userStore "github.com/grulex/go-wishlist/pkg/user/storage/postgres"
 	wishlistSrv "github.com/grulex/go-wishlist/pkg/wishlist/service"
@@ -30,6 +31,8 @@ type ServiceContainer struct {
 	User         userService
 	Wishlist     wishlistService
 	EventManager eventManager
+	Health       healthChecker
+	Tx           txctx.Runner
 }
 
 func NewServiceContainer(db *sqlx.DB, config *config.Config) *ServiceContainer {
@@ -69,5 +72,7 @@ func NewServiceContainer(db *sqlx.DB, config *config.Config) *ServiceContainer {
 		User:         userService,
 		Wishlist:     wishlistService,
 		EventManager: eventManager,
+		Health:       db,
+		Tx:           txctx.NewSQLRunner(db),
 	}
 }

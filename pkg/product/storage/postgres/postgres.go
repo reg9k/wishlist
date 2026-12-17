@@ -7,10 +7,20 @@ import (
 	"github.com/bojanz/currency"
 	imagePkg "github.com/grulex/go-wishlist/pkg/image"
 	productPkg "github.com/grulex/go-wishlist/pkg/product"
+	"github.com/grulex/go-wishlist/pkg/txctx"
 	"github.com/jmoiron/sqlx"
 	"gopkg.in/guregu/null.v4"
 	"time"
 )
+
+// dbExecutor is implemented by *sqlx.DB and *sqlx.Tx so the same storage code
+// runs on the pool or inside a use-case transaction carried by the context.
+type dbExecutor interface {
+	GetContext(ctx context.Context, dest interface{}, query string, args ...interface{}) error
+	NamedExecContext(ctx context.Context, query string, arg interface{}) (sql.Result, error)
+	QueryxContext(ctx context.Context, query string, args ...interface{}) (*sqlx.Rows, error)
+	Rebind(query string) string
+}
 
 type productPersistent struct {
 	ID          string           `db:"id"`
@@ -29,6 +39,13 @@ type Storage struct {
 
 func NewProductStorage(db *sqlx.DB) *Storage {
 	return &Storage{db: db}
+}
+
+func (s *Storage) q(ctx context.Context) dbExecutor {
+	if tx := txctx.FromContext(ctx); tx != nil {
+		return tx
+	}
+	return s.db
 }
 
 func (s *Storage) Upsert(ctx context.Context, p *productPkg.Product) error {
@@ -74,14 +91,14 @@ func (s *Storage) Upsert(ctx context.Context, p *productPkg.Product) error {
 		CreatedAt:   p.CreatedAt,
 		UpdatedAt:   p.UpdatedAt,
 	}
-	_, err := s.db.NamedExecContext(ctx, query, productPersistent)
+	_, err := s.q(ctx).NamedExecContext(ctx, query, productPersistent)
 	return err
 }
 
 func (s *Storage) Get(ctx context.Context, id productPkg.ID) (*productPkg.Product, error) {
 	query := `SELECT * FROM product WHERE id = $1`
 	p := &productPersistent{}
-	err := s.db.GetContext(ctx, p, query, id)
+	err := s.q(ctx).GetContext(ctx, p, query, id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, productPkg.ErrNotFound
@@ -123,9 +140,10 @@ func (s *Storage) GetMany(ctx context.Context, ids []productPkg.ID) (products []
 	if err != nil {
 		return nil, err
 	}
-	query = s.db.Rebind(query)
+	exec := s.q(ctx)
+	query = exec.Rebind(query)
 
-	rows, err := s.db.QueryxContext(ctx, query, args...)
+	rows, err := exec.QueryxContext(ctx, query, args...)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -160,6 +178,9 @@ func (s *Storage) GetMany(ctx context.Context, ids []productPkg.ID) (products []
 			UpdatedAt:   buf.UpdatedAt,
 		}
 		products = append(products, product)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return products, nil

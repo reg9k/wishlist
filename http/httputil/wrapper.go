@@ -30,7 +30,18 @@ func ResponseWrapper(f HttpUseCase) http.HandlerFunc {
 	return handler
 }
 
+func errString(err error) string {
+	if err == nil {
+		return "<nil>"
+	}
+	return err.Error()
+}
+
 func responseError(handleError *HandleError, w http.ResponseWriter) {
+	if handleError == nil {
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
 	if handleError.Type == ErrorInternal {
 		log.Printf("Handler Error: %+v\n", handleError)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -41,19 +52,25 @@ func responseError(handleError *HandleError, w http.ResponseWriter) {
 		Error *HandleError `json:"error"`
 	}{handleError}
 	responseJson, err := json.Marshal(errorResp)
+	status := handleError.GetHttpStatus()
 	if err != nil {
 		log.Printf("Handler Error: %+v\n json: %+v\n", err, errorResp)
-		http.Error(w, "can't encode json response error", handleError.GetHttpStatus())
+		http.Error(w, "can't encode json response error", status)
 		return
 	}
-	w.WriteHeader(handleError.GetHttpStatus())
+	// Content-Type must be set before WriteHeader, otherwise it is ignored.
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
 	if n, err := w.Write(responseJson); err != nil {
-		log.Println("error writing response", err, "bytesWritten", n, "error", handleError.Err.Error())
+		log.Println("error writing response", err, "bytesWritten", n, "handlerError", errString(handleError.Err))
 	}
 }
 
 func responseOk(result HandleResult, w http.ResponseWriter) {
+	status := result.Status
+	if status == 0 {
+		status = http.StatusOK
+	}
 	if result.Type == ResponseTypeJson {
 		responseJson, err := json.Marshal(result.Payload)
 		if err != nil {
@@ -62,7 +79,7 @@ func responseOk(result HandleResult, w http.ResponseWriter) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
+		w.WriteHeader(status)
 		if n, err := w.Write(responseJson); err != nil {
 			log.Println("error writing response", "err", err, "bytesWritten", n)
 		}
@@ -96,7 +113,7 @@ func responseOk(result HandleResult, w http.ResponseWriter) {
 
 	responseJson, _ := json.Marshal(struct{}{})
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(status)
 	if n, err := w.Write(responseJson); err != nil {
 		log.Println("error writing response", "err", err, "bytesWritten", n)
 	}

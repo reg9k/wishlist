@@ -27,6 +27,11 @@ type imageService interface {
 	GetMany(ctx context.Context, ids []imagePkg.ID) ([]*imagePkg.Image, error)
 }
 
+const (
+	defaultItemsLimit = 100
+	maxItemsLimit     = 500
+)
+
 func MakeGetWishlistItemsUsecase(wService wishlistService, productService productService, iService imageService) httputil.HttpUseCase {
 	return func(r *http.Request) httputil.HandleResult {
 		var currentUserID *userPkg.ID
@@ -36,16 +41,22 @@ func MakeGetWishlistItemsUsecase(wService wishlistService, productService produc
 		}
 		var err error
 		var limit, offset int64
-		if len(r.URL.Query().Get("limit")) == 0 {
-			limit, err = strconv.ParseInt(r.URL.Query().Get("limit"), 10, 64)
-			if err != nil {
-				limit = 100
+		limit, offset = defaultItemsLimit, 0
+		if v := r.URL.Query().Get("limit"); v != "" {
+			parsed, e := strconv.ParseInt(v, 10, 64)
+			if e == nil && parsed > 0 {
+				limit = parsed
 			}
 		}
-		if len(r.URL.Query().Get("offset")) == 0 {
-			offset, err = strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
-			if err != nil {
-				offset = 0
+		// Hard cap: an unbounded LIMIT lets one client pull thousands of
+		// products/images per request.
+		if limit > maxItemsLimit {
+			limit = maxItemsLimit
+		}
+		if v := r.URL.Query().Get("offset"); v != "" {
+			parsed, e := strconv.ParseInt(v, 10, 64)
+			if e == nil && parsed >= 0 {
+				offset = parsed
 			}
 		}
 
@@ -116,42 +127,48 @@ func MakeGetWishlistItemsUsecase(wService wishlistService, productService produc
 
 		var resultItems []types.Item
 		for _, item := range items {
-			product := productsMap[item.ID.ProductID]
+			product, hasProduct := productsMap[item.ID.ProductID]
 			isBookedByCurrentUser := currentUserID != nil &&
 				item.IsBookedBy != nil &&
 				*item.IsBookedBy == *currentUserID
 			var resImage *types.Image
-			if productsMap[item.ID.ProductID].ImageID != nil {
-				image := imagesMap[*product.ImageID]
+			// Orphan-safe: a missing product or image must not panic; the item
+			// is still returned with the data that is available.
+			if hasProduct && product != nil && product.ImageID != nil {
+				if image, ok := imagesMap[*product.ImageID]; ok && image != nil {
+					sizes := make([]types.ImageSize, len(image.Sizes))
+					for i, s := range image.Sizes {
+						sizes[i] = types.ImageSize{
+							Width:  s.Width,
+							Height: s.Height,
+							Link:   usecase.GetFileUrl(r, s.FileLink),
+						}
+					}
 
-				sizes := make([]types.ImageSize, len(image.Sizes))
-				for i, s := range image.Sizes {
-					sizes[i] = types.ImageSize{
-						Width:  s.Width,
-						Height: s.Height,
-						Link:   usecase.GetFileUrl(r, s.FileLink),
+					resImage = &types.Image{
+						ID:    *product.ImageID,
+						Link:  usecase.GetFileUrl(r, image.FileLink),
+						Sizes: sizes,
 					}
 				}
-
-				resImage = &types.Image{
-					ID:    *product.ImageID,
-					Link:  usecase.GetFileUrl(r, image.FileLink),
-					Sizes: sizes,
-				}
+			}
+			productAnswer := types.Product{
+				ID:    &item.ID.ProductID,
+				Image: resImage,
+			}
+			if hasProduct && product != nil {
+				productAnswer.Title = product.Title
+				productAnswer.PriceFrom = product.Price
+				productAnswer.Description = product.Description
+				productAnswer.Url = product.Url
 			}
 			resultItems = append(resultItems, types.Item{
 				ID:                    item.ID,
 				IsBookingAvailable:    item.IsBookingAvailable,
 				IsBookedByCurrentUser: isBookedByCurrentUser,
 				IsBooked:              item.IsBookedBy != nil,
-				Product: types.Product{
-					ID:          &item.ID.ProductID,
-					Title:       productsMap[item.ID.ProductID].Title,
-					PriceFrom:   productsMap[item.ID.ProductID].Price,
-					Description: productsMap[item.ID.ProductID].Description,
-					Url:         productsMap[item.ID.ProductID].Url,
-					Image:       resImage,
-				},
+				Position:              item.Position,
+				Product:               productAnswer,
 			})
 		}
 

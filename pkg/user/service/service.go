@@ -4,11 +4,13 @@ import (
 	"context"
 	"github.com/google/uuid"
 	userPkg "github.com/grulex/go-wishlist/pkg/user"
+	"github.com/jmoiron/sqlx"
 	"time"
 )
 
 type storage interface {
 	Upsert(ctx context.Context, user *userPkg.User) error
+	UpsertByTransaction(ctx context.Context, tx *sqlx.Tx, user *userPkg.User) error
 	Get(ctx context.Context, id userPkg.ID) (*userPkg.User, error)
 	GetDailyStats(ctx context.Context, duration time.Duration) ([]*userPkg.Stats, error)
 }
@@ -27,6 +29,14 @@ func (s *Service) Create(ctx context.Context, user *userPkg.User) error {
 	user.ID = userPkg.ID(uuid.NewString())
 	user.CreatedAt = time.Now().UTC()
 	return s.storage.Upsert(ctx, user)
+}
+
+// CreateByTransaction creates the user inside the registration transaction
+// (tx is nil for the in-memory storage).
+func (s *Service) CreateByTransaction(ctx context.Context, tx *sqlx.Tx, user *userPkg.User) error {
+	user.ID = userPkg.ID(uuid.NewString())
+	user.CreatedAt = time.Now().UTC()
+	return s.storage.UpsertByTransaction(ctx, tx, user)
 }
 
 func (s *Service) Update(ctx context.Context, user *userPkg.User) error {

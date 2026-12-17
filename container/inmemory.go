@@ -12,6 +12,7 @@ import (
 	productInmemory "github.com/grulex/go-wishlist/pkg/product/storage/inmemory"
 	subscribeSrv "github.com/grulex/go-wishlist/pkg/subscribe/service"
 	subscribeInmemory "github.com/grulex/go-wishlist/pkg/subscribe/storage/inmemory"
+	"github.com/grulex/go-wishlist/pkg/txctx"
 	userSrv "github.com/grulex/go-wishlist/pkg/user/service"
 	userInmemory "github.com/grulex/go-wishlist/pkg/user/storage/inmemory"
 	wishlistSrv "github.com/grulex/go-wishlist/pkg/wishlist/service"
@@ -52,5 +53,6 @@ func NewInMemoryServiceContainer() *ServiceContainer {
 		User:         userService,
 		Wishlist:     wishlistService,
 		EventManager: eventManager,
+		Tx:           txctx.NoopRunner{},
 	}
 }

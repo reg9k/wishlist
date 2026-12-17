@@ -29,15 +29,24 @@ func (h *HandleError) GetHttpStatus() int {
 		return http.StatusUnauthorized
 	case ErrorForbidden:
 		return http.StatusForbidden
+	case ErrorTooManyRequests:
+		return http.StatusTooManyRequests
+	case ErrorBadGateway:
+		return http.StatusBadGateway
+	case ErrorGatewayTimeout:
+		return http.StatusGatewayTimeout
 	default:
 		return http.StatusInternalServerError
 	}
 }
 
 const (
-	ErrorBadData   errorType = "bad_data"
-	ErrorNotFound  errorType = "not_found"
-	ErrorBadAuth   errorType = "bad_auth"
-	ErrorForbidden errorType = "no_permission"
-	ErrorInternal  errorType = "internal"
+	ErrorBadData         errorType = "bad_data"
+	ErrorNotFound        errorType = "not_found"
+	ErrorBadAuth         errorType = "bad_auth"
+	ErrorForbidden       errorType = "no_permission"
+	ErrorTooManyRequests errorType = "too_many_requests"
+	ErrorBadGateway      errorType = "bad_gateway"
+	ErrorGatewayTimeout  errorType = "gateway_timeout"
+	ErrorInternal        errorType = "internal"
 )

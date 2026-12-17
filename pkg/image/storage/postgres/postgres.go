@@ -5,8 +5,16 @@ import (
 	"database/sql"
 	"errors"
 	"github.com/grulex/go-wishlist/pkg/image"
+	"github.com/grulex/go-wishlist/pkg/txctx"
 	"github.com/jmoiron/sqlx"
 )
+
+type dbExecutor interface {
+	GetContext(ctx context.Context, dest interface{}, query string, args ...interface{}) error
+	NamedExecContext(ctx context.Context, query string, arg interface{}) (sql.Result, error)
+	QueryxContext(ctx context.Context, query string, args ...interface{}) (*sqlx.Rows, error)
+	Rebind(query string) string
+}
 
 type Storage struct {
 	db *sqlx.DB
@@ -14,6 +22,13 @@ type Storage struct {
 
 func NewImageStorage(db *sqlx.DB) *Storage {
 	return &Storage{db: db}
+}
+
+func (s *Storage) q(ctx context.Context) dbExecutor {
+	if tx := txctx.FromContext(ctx); tx != nil {
+		return tx
+	}
+	return s.db
 }
 
 func (s *Storage) Upsert(ctx context.Context, image *image.Image) error {
@@ -38,14 +53,14 @@ func (s *Storage) Upsert(ctx context.Context, image *image.Image) error {
 			:created_at
 		)`
 
-	_, err := s.db.NamedExecContext(ctx, query, imagePersistent{}.fromDomain(image))
+	_, err := s.q(ctx).NamedExecContext(ctx, query, imagePersistent{}.fromDomain(image))
 	return err
 }
 
 func (s *Storage) Get(ctx context.Context, id image.ID) (*image.Image, error) {
 	query := `SELECT * FROM image WHERE id = $1`
 	a := &imagePersistent{}
-	err := s.db.GetContext(ctx, a, query, id)
+	err := s.q(ctx).GetContext(ctx, a, query, id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, image.ErrNotFound
@@ -65,9 +80,10 @@ func (s *Storage) GetMany(ctx context.Context, ids []image.ID) ([]*image.Image, 
 	if err != nil {
 		return nil, err
 	}
-	query = s.db.Rebind(query)
+	exec := s.q(ctx)
+	query = exec.Rebind(query)
 
-	rows, err := s.db.QueryxContext(ctx, query, args...)
+	rows, err := exec.QueryxContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -82,6 +98,9 @@ func (s *Storage) GetMany(ctx context.Context, ids []image.ID) ([]*image.Image, 
 			return nil, err
 		}
 		returnImages = append(returnImages, buf.toDomain())
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 	return returnImages, nil
 }

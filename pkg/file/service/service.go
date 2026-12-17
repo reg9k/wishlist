@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"github.com/grulex/go-wishlist/pkg/file"
 	"io"
@@ -32,11 +33,22 @@ func NewFileService(storagesByPriority []FileStorage) *Service {
 }
 
 func (s *Service) UploadPhoto(ctx context.Context, reader io.Reader) ([]file.ImageSize, error) {
+	// Buffer the input once: storages are tried in priority order and a failed
+	// first storage used to leave the second one with an already partially
+	// consumed reader. Also enforces the upload size limit.
+	content, err := io.ReadAll(io.LimitReader(reader, file.MaxUploadBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(content) > file.MaxUploadBytes {
+		return nil, file.ErrFileTooLarge
+	}
+
 	var lastErr error
 	for _, storageType := range s.priority {
 		storage, _ := s.storages[storageType]
 
-		sizes, err := storage.UploadImageFile(ctx, reader)
+		sizes, err := storage.UploadImageFile(ctx, bytes.NewReader(content))
 		if err != nil {
 			lastErr = err
 			continue

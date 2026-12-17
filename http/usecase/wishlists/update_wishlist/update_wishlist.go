@@ -2,7 +2,6 @@ package update_wishlist
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"github.com/gorilla/mux"
 	"github.com/grulex/go-wishlist/http/httputil"
@@ -22,8 +21,16 @@ type wishlistService interface {
 	Update(ctx context.Context, wishlist *wishlistPkg.Wishlist) error
 }
 
+type requestWishlist struct {
+	Title       string       `json:"title"`
+	Description string       `json:"description"`
+	IsDefault   bool         `json:"is_default"`
+	Avatar      *types.Image `json:"avatar"`
+	ShowRating  *bool        `json:"show_rating"`
+}
+
 type requestJson struct {
-	Wishlist types.Wishlist `json:"wishlist"`
+	Wishlist requestWishlist `json:"wishlist"`
 }
 
 type fileService interface {
@@ -76,7 +83,10 @@ func MakeUpdateWishlistUsecase(wService wishlistService, fService fileService, i
 		}
 
 		request := requestJson{}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		// Strict: the miniapp sends exactly title/description/is_default/avatar,
+		// optionally plus show_rating. Older clients omit show_rating; in that
+		// case the stored value must be preserved.
+		if err := httputil.DecodeJSONBody(r, &request, true); err != nil {
 			return httputil.HandleResult{
 				Error: &httputil.HandleError{
 					Type:    httputil.ErrorBadData,
@@ -98,6 +108,9 @@ func MakeUpdateWishlistUsecase(wService wishlistService, fService fileService, i
 		wishlist.Title = request.Wishlist.Title
 		wishlist.Description = request.Wishlist.Description
 		wishlist.IsDefault = request.Wishlist.IsDefault
+		if request.Wishlist.ShowRating != nil {
+			wishlist.ShowRating = *request.Wishlist.ShowRating
+		}
 		err = wService.Update(r.Context(), wishlist)
 		if err != nil {
 			return httputil.HandleResult{

@@ -19,7 +19,7 @@ func NewAuthInMemory() *Storage {
 	}
 }
 
-func (s *Storage) StartCreateTransaction(_ context.Context) (*sqlx.Tx, error) {
+func (s *Storage) StartCreateTransaction(_ context.Context, _ auth.Method, _ auth.SocialID) (*sqlx.Tx, error) {
 	return nil, nil
 }
 
@@ -28,12 +28,16 @@ func (s *Storage) UpsertByTransaction(_ context.Context, _ *sqlx.Tx, a *auth.Aut
 	if _, ok := s.Auths[a.Method]; !ok {
 		s.Auths[a.Method] = map[auth.SocialID]*auth.Auth{}
 	}
-	s.Auths[a.Method][a.SocialID] = a
+	if _, exists := s.Auths[a.Method][a.SocialID]; !exists {
+		s.Auths[a.Method][a.SocialID] = a
+	}
 	s.Lock.Unlock()
 	return nil
 }
 
 func (s *Storage) Get(_ context.Context, method auth.Method, socialID auth.SocialID) (*auth.Auth, error) {
+	s.Lock.RLock()
+	defer s.Lock.RUnlock()
 	byMethod, ok := s.Auths[method]
 	if !ok {
 		return nil, auth.ErrNotFound
@@ -43,4 +47,8 @@ func (s *Storage) Get(_ context.Context, method auth.Method, socialID auth.Socia
 		return nil, auth.ErrNotFound
 	}
 	return a, nil
+}
+
+func (s *Storage) GetByTransaction(ctx context.Context, _ *sqlx.Tx, method auth.Method, socialID auth.SocialID) (*auth.Auth, error) {
+	return s.Get(ctx, method, socialID)
 }

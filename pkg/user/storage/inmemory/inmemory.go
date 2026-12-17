@@ -3,6 +3,7 @@ package inmemory
 import (
 	"context"
 	"github.com/grulex/go-wishlist/pkg/user"
+	"github.com/jmoiron/sqlx"
 	"sync"
 	"time"
 )
@@ -24,6 +25,10 @@ func (s *Storage) Upsert(_ context.Context, u *user.User) error {
 	s.Users[u.ID] = u
 	s.Lock.Unlock()
 	return nil
+}
+
+func (s *Storage) UpsertByTransaction(ctx context.Context, _ *sqlx.Tx, u *user.User) error {
+	return s.Upsert(ctx, u)
 }
 
 func (s *Storage) Get(_ context.Context, id user.ID) (*user.User, error) {

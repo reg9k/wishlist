@@ -17,7 +17,8 @@ import (
 
 type authService interface {
 	Get(ctx context.Context, method authPkg.Method, socialID authPkg.SocialID) (*authPkg.Auth, error)
-	MakeCreateTransaction(ctx context.Context) (*sqlx.Tx, error)
+	MakeCreateTransaction(ctx context.Context, method authPkg.Method, socialID authPkg.SocialID) (*sqlx.Tx, error)
+	GetByTransaction(ctx context.Context, tx *sqlx.Tx, method authPkg.Method, socialID authPkg.SocialID) (*authPkg.Auth, error)
 	CreateByTransaction(ctx context.Context, tx *sqlx.Tx, auth *authPkg.Auth) error
 }
 
@@ -48,6 +49,7 @@ type subscribeService interface {
 
 type userService interface {
 	Create(ctx context.Context, user *userPkg.User) error
+	CreateByTransaction(ctx context.Context, tx *sqlx.Tx, user *userPkg.User) error
 	Get(ctx context.Context, userID userPkg.ID) (*userPkg.User, error)
 	GetDailyStats(ctx context.Context, duration time.Duration) ([]*userPkg.Stats, error)
 	Update(ctx context.Context, user *userPkg.User) error
@@ -55,6 +57,7 @@ type userService interface {
 
 type wishlistService interface {
 	Create(ctx context.Context, wishlist *wishlistPkg.Wishlist) error
+	CreateByTransaction(ctx context.Context, tx *sqlx.Tx, wishlist *wishlistPkg.Wishlist) error
 	Get(ctx context.Context, id wishlistPkg.ID) (*wishlistPkg.Wishlist, error)
 	GetByUserID(ctx context.Context, userID userPkg.ID) (wishlistPkg.Wishlists, error)
 	Update(ctx context.Context, wishlist *wishlistPkg.Wishlist) error
@@ -67,6 +70,7 @@ type wishlistService interface {
 	RemoveItem(ctx context.Context, item wishlistPkg.ItemID) error
 	BookItem(ctx context.Context, itemID wishlistPkg.ItemID, userID userPkg.ID) error
 	UnBookItem(ctx context.Context, itemID wishlistPkg.ItemID, userID userPkg.ID) error
+	SetItemPosition(ctx context.Context, itemID wishlistPkg.ItemID, afterProductID, beforeProductID *productPkg.ID) (float64, error)
 }
 
 type eventManager interface {
@@ -75,4 +79,8 @@ type eventManager interface {
 	Subscribe(eventName eventmanager.EventName, handler eventmanager.EventHandler)
 	StartHandling(ctx context.Context) error
 	Stop(ctx context.Context) error
+}
+
+type healthChecker interface {
+	PingContext(ctx context.Context) error
 }

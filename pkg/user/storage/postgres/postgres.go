@@ -28,7 +28,20 @@ func NewUserStorage(db *sqlx.DB) *Storage {
 }
 
 func (s *Storage) Upsert(ctx context.Context, u *userPkg.User) error {
-	query := `INSERT INTO users (
+	_, err := s.db.NamedExecContext(ctx, upsertUserQuery, userPersistentFromDomain(u))
+	return err
+}
+
+// UpsertByTransaction upserts the user inside the registration transaction.
+func (s *Storage) UpsertByTransaction(ctx context.Context, tx *sqlx.Tx, u *userPkg.User) error {
+	if tx == nil {
+		return s.Upsert(ctx, u)
+	}
+	_, err := tx.NamedExecContext(ctx, upsertUserQuery, userPersistentFromDomain(u))
+	return err
+}
+
+const upsertUserQuery = `INSERT INTO users (
 		id,
 		fullname,
 		created_at,
@@ -48,13 +61,14 @@ func (s *Storage) Upsert(ctx context.Context, u *userPkg.User) error {
 		notify_type = :notify_type,
 		notify_channel_id = :notify_channel_id`
 
+func userPersistentFromDomain(u *userPkg.User) userPersistent {
 	var notifyType *string
 	if u.NotifyType != nil {
 		typeString := string(*u.NotifyType)
 		notifyType = &typeString
 	}
 
-	userPersistent := userPersistent{
+	return userPersistent{
 		ID:              string(u.ID),
 		FullName:        u.FullName,
 		CreatedAt:       u.CreatedAt,
@@ -62,8 +76,6 @@ func (s *Storage) Upsert(ctx context.Context, u *userPkg.User) error {
 		NotifyType:      notifyType,
 		NotifyChannelID: u.NotifyChannelID,
 	}
-	_, err := s.db.NamedExecContext(ctx, query, userPersistent)
-	return err
 }
 
 func (s *Storage) Get(ctx context.Context, id userPkg.ID) (*userPkg.User, error) {

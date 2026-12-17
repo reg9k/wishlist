@@ -49,10 +49,15 @@ func MakeGetProfileUsecase(subscribesService subscribeService, wService wishlist
 		}
 		var defaultWishlist *wishlistPkg.Wishlist
 		for _, w := range wishlists {
-			if w.IsDefault {
+			if w != nil && w.IsDefault {
 				defaultWishlist = w
 				break
 			}
+		}
+		// Defensive fallback: never dereference nil if the default flag is
+		// missing (e.g. legacy data); use the first wishlist instead.
+		if defaultWishlist == nil && len(wishlists) > 0 {
+			defaultWishlist = wishlists[0]
 		}
 
 		subscribes, err := subscribesService.GetByUser(r.Context(), auth.UserID)
@@ -73,21 +78,35 @@ func MakeGetProfileUsecase(subscribesService subscribeService, wService wishlist
 			}
 		}
 
-		var avatarAnswer *types.Image
-		if defaultWishlist.Avatar != nil {
-			avatar, err := iService.Get(r.Context(), *defaultWishlist.Avatar)
-			if err != nil {
-				return httputil.HandleResult{
-					Error: &httputil.HandleError{
-						Type:    httputil.ErrorInternal,
-						Message: "Error getting avatar",
-						Err:     err,
-					},
+		defaultWishlistAnswer := types.Wishlist{
+			IsMyWishlist: true,
+		}
+		if defaultWishlist != nil {
+			var avatarAnswer *types.Image
+			if defaultWishlist.Avatar != nil {
+				avatar, err := iService.Get(r.Context(), *defaultWishlist.Avatar)
+				if err != nil {
+					return httputil.HandleResult{
+						Error: &httputil.HandleError{
+							Type:    httputil.ErrorInternal,
+							Message: "Error getting avatar",
+							Err:     err,
+						},
+					}
+				}
+				avatarAnswer = &types.Image{
+					ID:   *defaultWishlist.Avatar,
+					Link: usecase.GetFileUrl(r, avatar.FileLink),
 				}
 			}
-			avatarAnswer = &types.Image{
-				ID:   *defaultWishlist.Avatar,
-				Link: usecase.GetFileUrl(r, avatar.FileLink),
+			defaultWishlistAnswer = types.Wishlist{
+				ID:           defaultWishlist.ID,
+				IsDefault:    defaultWishlist.IsDefault,
+				ShowRating:   defaultWishlist.ShowRating,
+				Title:        defaultWishlist.Title,
+				Avatar:       avatarAnswer,
+				Description:  defaultWishlist.Description,
+				IsMyWishlist: true,
 			}
 		}
 
@@ -99,15 +118,8 @@ func MakeGetProfileUsecase(subscribesService subscribeService, wService wishlist
 			User: types.User{
 				ID: auth.UserID,
 			},
-			DefaultWishlist: types.Wishlist{
-				ID:           defaultWishlist.ID,
-				IsDefault:    defaultWishlist.IsDefault,
-				Title:        defaultWishlist.Title,
-				Avatar:       avatarAnswer,
-				Description:  defaultWishlist.Description,
-				IsMyWishlist: true,
-			},
-			Subscribes: subscribeAnswer,
+			DefaultWishlist: defaultWishlistAnswer,
+			Subscribes:      subscribeAnswer,
 		}
 
 		return httputil.HandleResult{

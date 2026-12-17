@@ -9,6 +9,8 @@
 *.dylib
 
 .env
+.env.*
+!.env.example
 pg_data
 
 # Test binary, built with `go test -c`

@@ -9,6 +9,10 @@ import (
 
 var ErrStorageNotDefined = errors.New("storage not defined")
 var ErrNotFound = errors.New("file not found")
+var ErrFileTooLarge = errors.New("file too large")
+
+// MaxUploadBytes caps a single uploaded image file (decoded bytes).
+const MaxUploadBytes = 4 << 20 // 4 MiB
 
 type ID string
 type StorageType string

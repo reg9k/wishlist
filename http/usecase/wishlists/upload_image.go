@@ -21,7 +21,25 @@ type imageService interface {
 	Create(ctx context.Context, image *imagePkg.Image) error
 }
 
+const (
+	// maxDecodedImageBytes / maxImagePixels / maxImageDimension bound the
+	// base64 image input: the HTTP body limit alone does not stop a
+	// decompression bomb (small file, huge width*height).
+	maxDecodedImageBytes = 4 << 20 // 4 MiB decoded
+	maxImagePixels       = 25_000_000
+	maxImageDimension    = 10000
+)
+
 func UploadBase64Image(ctx context.Context, fService fileService, iService imageService, base64image string) (*imagePkg.Image, httputil.HandleResult) {
+	if base64.StdEncoding.DecodedLen(len(base64image)) > maxDecodedImageBytes {
+		return nil, httputil.HandleResult{
+			Error: &httputil.HandleError{
+				Type:     httputil.ErrorBadData,
+				ErrorKey: "image_too_large",
+				Message:  "image is too large",
+			},
+		}
+	}
 	decodedSrc, err := base64.StdEncoding.DecodeString(base64image)
 	if err != nil {
 		return nil, httputil.HandleResult{
@@ -29,6 +47,38 @@ func UploadBase64Image(ctx context.Context, fService fileService, iService image
 				Type:    httputil.ErrorBadData,
 				Message: "invalid base64 image",
 				Err:     err,
+			},
+		}
+	}
+	if len(decodedSrc) > maxDecodedImageBytes {
+		return nil, httputil.HandleResult{
+			Error: &httputil.HandleError{
+				Type:     httputil.ErrorBadData,
+				ErrorKey: "image_too_large",
+				Message:  "image is too large",
+			},
+		}
+	}
+	// Check dimensions before decoding all pixels: guards against
+	// decompression bombs.
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(decodedSrc))
+	if err != nil {
+		return nil, httputil.HandleResult{
+			Error: &httputil.HandleError{
+				Type:    httputil.ErrorBadData,
+				Message: "invalid jpeg image",
+				Err:     err,
+			},
+		}
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 ||
+		cfg.Width > maxImageDimension || cfg.Height > maxImageDimension ||
+		int64(cfg.Width)*int64(cfg.Height) > maxImagePixels {
+		return nil, httputil.HandleResult{
+			Error: &httputil.HandleError{
+				Type:     httputil.ErrorBadData,
+				ErrorKey: "image_too_large",
+				Message:  "image dimensions are too large",
 			},
 		}
 	}

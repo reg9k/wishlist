@@ -16,6 +16,7 @@ type User struct {
 type Wishlist struct {
 	ID           wishlist.ID `json:"id"`
 	IsDefault    bool        `json:"is_default"`
+	ShowRating   bool        `json:"show_rating"`
 	Title        string      `json:"title"`
 	Avatar       *Image      `json:"avatar,omitempty"`
 	Description  string      `json:"description"`
@@ -27,6 +28,7 @@ type Item struct {
 	IsBookingAvailable    bool            `json:"is_booking_available"`
 	IsBookedByCurrentUser bool            `json:"is_booked_by_current_user"`
 	IsBooked              bool            `json:"is_booked"`
+	Position              float64         `json:"position"`
 	Product               Product         `json:"product"`
 }
 

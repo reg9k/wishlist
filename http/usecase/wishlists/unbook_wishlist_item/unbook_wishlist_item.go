@@ -75,6 +75,16 @@ func MakeUnBookWishlistItemUsecase(wService wishlistService) httputil.HttpUseCas
 					},
 				}
 			}
+			if errors.Is(err, wishlistPkg.ErrItemNotFound) {
+				return httputil.HandleResult{
+					Error: &httputil.HandleError{
+						Type:     httputil.ErrorNotFound,
+						ErrorKey: "not_found",
+						Message:  "wishlist item not found",
+						Err:      err,
+					},
+				}
+			}
 			return httputil.HandleResult{
 				Error: &httputil.HandleError{
 					Type:    httputil.ErrorInternal,

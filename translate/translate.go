@@ -15,6 +15,30 @@ func NewTranslator(defaultLang string) *Translator {
 	}
 }
 
+var WishRu_RU = map[string]string{
+	"wishlist":            "Вишлист",
+	"wish":                "Желание",
+	"open_wishlist":       "Открыть вишлист",
+	"add":                 "Добавить желание",
+	"add_by_link":         "Добавить по ссылке",
+	"settings":            "Настройки",
+	"member":              "Участник",
+	"wishes":              "Желания",
+	"share":               "Поделиться",
+	"download":            "Скачать",
+	"copy_link":           "Скопировать ссылку",
+	"booking_success":     "Подарок забронирован! Получатель не увидит, кто именно его выбрал.",
+	"booking_denied":      "Этот подарок уже забронировали.",
+	"provide_title":       "Введите название желания",
+	"provide_description": "Введите описание",
+	"save":                "Сохранить",
+	"cancel":              "Отмена",
+	"delete":              "Удалить",
+	"name":                "Имя",
+	"description":         "Описание",
+	"empty":               "Пусто",
+}
+
 func (t *Translator) Translate(lang, key string, params ...any) string {
 	template := t.getTranslateTemplate(lang, key)
 	if len(params) == 0 {
@@ -58,7 +82,7 @@ var translates = map[string]map[string]string{
 			"Press \"Open Wishlist!\" button or \"My Wishlist\" menu.",
 		"ru": "Привет, я Wishlist Bot!\n\nЯ могу помочь вам управлять своим личным вишлистом.\n\n" +
 			"Я уже создал для вас список желаний! " +
-			"Нажмите кнопку \"Открыть вишлист!\" или меню \"My Wishlist\" внизу экрана.",
+			"Нажмите кнопку \"Открыть вишлист!\" внизу экрана.",
 	},
 	"open_wishlist": {
 		"en": "Open Wishlist",
@@ -89,6 +113,10 @@ var translates = map[string]map[string]string{
 			"*Название:*\n%s\n\n" +
 			"*Описание:*\n%s\n\n" +
 			"Откройте свое новое [Желание](%s) чтобы посмотреть его.",
+	},
+	"wish_by_link": {
+		"en": "Wish by attached link",
+		"ru": "Желание по ссылке",
 	},
 	"empty": {
 		"en": "Empty",

@@ -66,7 +66,17 @@ func MakeBookWishlistItemUsecase(wService wishlistService) httputil.HttpUseCase 
 		}
 
 		item, err := wService.GetWishlistItem(r.Context(), itemID)
-		if err != nil && !errors.Is(err, wishlistPkg.ErrItemNotFound) {
+		if err != nil {
+			if errors.Is(err, wishlistPkg.ErrItemNotFound) {
+				return httputil.HandleResult{
+					Error: &httputil.HandleError{
+						Type:     httputil.ErrorNotFound,
+						ErrorKey: "not_found",
+						Message:  "wishlist item not found",
+						Err:      err,
+					},
+				}
+			}
 			return httputil.HandleResult{
 				Error: &httputil.HandleError{
 					Type:    httputil.ErrorInternal,
@@ -75,7 +85,7 @@ func MakeBookWishlistItemUsecase(wService wishlistService) httputil.HttpUseCase 
 				},
 			}
 		}
-		if item.IsBookedBy != nil && item.IsBookedBy != &auth.UserID {
+		if item.IsBookedBy != nil && *item.IsBookedBy != auth.UserID {
 			return httputil.HandleResult{
 				Error: &httputil.HandleError{
 					Type:     httputil.ErrorForbidden,
@@ -87,6 +97,35 @@ func MakeBookWishlistItemUsecase(wService wishlistService) httputil.HttpUseCase 
 		}
 
 		if err := wService.BookItem(r.Context(), itemID, auth.UserID); err != nil {
+			switch {
+			case errors.Is(err, wishlistPkg.ErrItemNotFound):
+				return httputil.HandleResult{
+					Error: &httputil.HandleError{
+						Type:     httputil.ErrorNotFound,
+						ErrorKey: "not_found",
+						Message:  "wishlist item not found",
+						Err:      err,
+					},
+				}
+			case errors.Is(err, wishlistPkg.ErrBookingNotAvailable):
+				return httputil.HandleResult{
+					Error: &httputil.HandleError{
+						Type:     httputil.ErrorBadData,
+						ErrorKey: "booking_not_available",
+						Message:  "booking is not available for this item",
+						Err:      nil,
+					},
+				}
+			case errors.Is(err, wishlistPkg.ErrItemAlreadyBooked):
+				return httputil.HandleResult{
+					Error: &httputil.HandleError{
+						Type:     httputil.ErrorForbidden,
+						ErrorKey: "forbidden_booked_by_another_user",
+						Message:  "item already booked by another user",
+						Err:      nil,
+					},
+				}
+			}
 			return httputil.HandleResult{
 				Error: &httputil.HandleError{
 					Type:    httputil.ErrorInternal,

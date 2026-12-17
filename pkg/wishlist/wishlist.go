@@ -13,6 +13,7 @@ type Wishlist struct {
 	ID          ID
 	UserID      user.ID
 	IsDefault   bool
+	ShowRating  bool
 	Title       string
 	Avatar      *image.ID
 	Description string
@@ -36,6 +37,7 @@ type Item struct {
 	ID                 ItemID
 	IsBookingAvailable bool
 	IsBookedBy         *user.ID
+	Position           float64
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }

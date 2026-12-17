@@ -2,7 +2,7 @@ package update_wishlist_item
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"github.com/gorilla/mux"
 	"github.com/grulex/go-wishlist/http/httputil"
 	"github.com/grulex/go-wishlist/http/usecase/types"
@@ -11,6 +11,7 @@ import (
 	filePkg "github.com/grulex/go-wishlist/pkg/file"
 	imagePkg "github.com/grulex/go-wishlist/pkg/image"
 	productPkg "github.com/grulex/go-wishlist/pkg/product"
+	"github.com/grulex/go-wishlist/pkg/txctx"
 	wishlistPkg "github.com/grulex/go-wishlist/pkg/wishlist"
 	"io"
 	"log"
@@ -41,12 +42,39 @@ type imageService interface {
 	Create(ctx context.Context, image *imagePkg.Image) error
 }
 
+var errRollback = errors.New("rollback")
+
+func internalError(message string, err error) httputil.HandleResult {
+	return httputil.HandleResult{
+		Error: &httputil.HandleError{
+			Type:    httputil.ErrorInternal,
+			Message: message,
+			Err:     err,
+		},
+	}
+}
+
+func notFound(message string, err error) httputil.HandleResult {
+	return httputil.HandleResult{
+		Error: &httputil.HandleError{
+			Type:     httputil.ErrorNotFound,
+			ErrorKey: "not_found",
+			Message:  message,
+			Err:      err,
+		},
+	}
+}
+
 func MakeUpdateWishlistItemUsecase(
 	wService wishlistService,
 	pService productService,
 	fService fileService,
 	iService imageService,
+	txManager txctx.Runner,
 ) httputil.HttpUseCase {
+	if txManager == nil {
+		txManager = txctx.NoopRunner{}
+	}
 	return func(r *http.Request) httputil.HandleResult {
 		auth, ok := authPkg.FromContext(r.Context())
 		if !ok {
@@ -78,7 +106,8 @@ func MakeUpdateWishlistItemUsecase(
 		}
 
 		jsonRequest := requestJson{}
-		if err := json.NewDecoder(r.Body).Decode(&jsonRequest); err != nil {
+		// Not strict: miniapp sends price_from.amount alongside number/currency.
+		if err := httputil.DecodeJSONBody(r, &jsonRequest, false); err != nil {
 			return httputil.HandleResult{
 				Error: &httputil.HandleError{
 					Type:    httputil.ErrorBadData,
@@ -93,59 +122,69 @@ func MakeUpdateWishlistItemUsecase(
 			ProductID:  productPkg.ID(productID),
 		}
 
-		item, err := wService.GetWishlistItem(r.Context(), itemID)
-		if err != nil {
-			return httputil.HandleResult{
-				Error: &httputil.HandleError{
-					Type:    httputil.ErrorInternal,
-					Message: "Error getting wishlist item",
-					Err:     err,
-				},
+		// Booking flag, optional new image and product update are saved in one
+		// transaction so a failure cannot leave an uploaded file/image or a
+		// half-applied update behind.
+		var failure *httputil.HandleResult
+		err := txManager.WithTx(r.Context(), func(ctx context.Context) error {
+			if _, err := wService.GetWishlistItem(ctx, itemID); err != nil {
+				if errors.Is(err, wishlistPkg.ErrItemNotFound) {
+					res := notFound("wishlist item not found", err)
+					failure = &res
+				} else {
+					res := internalError("Error getting wishlist item", err)
+					failure = &res
+				}
+				return errRollback
 			}
-		}
-		item.IsBookingAvailable = jsonRequest.IsBookingAvailable
-		if err := wService.SetBookingAvailabilityForItem(r.Context(), itemID, jsonRequest.IsBookingAvailable); err != nil {
-			return httputil.HandleResult{
-				Error: &httputil.HandleError{
-					Type:    httputil.ErrorInternal,
-					Message: "Error setting booking availability for item",
-					Err:     err,
-				},
+			if err := wService.SetBookingAvailabilityForItem(ctx, itemID, jsonRequest.IsBookingAvailable); err != nil {
+				if errors.Is(err, wishlistPkg.ErrItemNotFound) {
+					res := notFound("wishlist item not found", err)
+					failure = &res
+				} else {
+					res := internalError("Error setting booking availability for item", err)
+					failure = &res
+				}
+				return errRollback
 			}
-		}
 
-		product, err := pService.Get(r.Context(), productPkg.ID(productID))
+			product, err := pService.Get(ctx, productPkg.ID(productID))
+			if err != nil {
+				if errors.Is(err, productPkg.ErrNotFound) {
+					res := notFound("product not found", err)
+					failure = &res
+				} else {
+					res := internalError("Error getting product", err)
+					failure = &res
+				}
+				return errRollback
+			}
+			product.Title = jsonRequest.Product.Title
+			product.Description = jsonRequest.Product.Description
+			product.Url = jsonRequest.Product.Url
+			product.Price = jsonRequest.Product.PriceFrom
+			if jsonRequest.Product.Image != nil && jsonRequest.Product.Image.ID == "" {
+				newImage, result := wishlists.UploadBase64Image(ctx, fService, iService, jsonRequest.Product.Image.Src)
+				if result.Error != nil {
+					log.Printf("Error uploading image: %v, %+v\n", result.Error, jsonRequest.Product.Image)
+					failure = &result
+					return errRollback
+				}
+				product.ImageID = &newImage.ID
+			}
+			if err := pService.Update(ctx, product); err != nil {
+				res := internalError("Error updating product", err)
+				failure = &res
+				return errRollback
+			}
+			return nil
+		})
+		if failure != nil {
+			return *failure
+		}
 		if err != nil {
-			return httputil.HandleResult{
-				Error: &httputil.HandleError{
-					Type:    httputil.ErrorInternal,
-					Message: "Error getting product",
-					Err:     err,
-				},
-			}
+			return internalError("Error updating wishlist item", err)
 		}
-		product.Title = jsonRequest.Product.Title
-		product.Description = jsonRequest.Product.Description
-		product.Url = jsonRequest.Product.Url
-		product.Price = jsonRequest.Product.PriceFrom
-		if jsonRequest.Product.Image != nil && jsonRequest.Product.Image.ID == "" {
-			newImage, result := wishlists.UploadBase64Image(r.Context(), fService, iService, jsonRequest.Product.Image.Src)
-			if result.Error != nil {
-				log.Printf("Error uploading image: %v, %+v\n", result.Error, jsonRequest.Product.Image)
-				return result
-			}
-			product.ImageID = &newImage.ID
-		}
-		if err := pService.Update(r.Context(), product); err != nil {
-			return httputil.HandleResult{
-				Error: &httputil.HandleError{
-					Type:    httputil.ErrorInternal,
-					Message: "Error updating product",
-					Err:     err,
-				},
-			}
-		}
-
 		return httputil.HandleResult{}
 	}
 }

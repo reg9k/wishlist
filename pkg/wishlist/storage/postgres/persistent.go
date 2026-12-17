@@ -12,6 +12,7 @@ type wishlistPersistent struct {
 	ID          string    `db:"id"`
 	UserID      string    `db:"user_id"`
 	IsDefault   bool      `db:"is_default"`
+	ShowRating  bool      `db:"show_rating"`
 	Title       string    `db:"title"`
 	ImageId     *string   `db:"image_id"`
 	Description string    `db:"description"`
@@ -30,6 +31,7 @@ func (w wishlistPersistent) ToWishlist() *wishlistPkg.Wishlist {
 		ID:          wishlistPkg.ID(w.ID),
 		UserID:      userPkg.ID(w.UserID),
 		IsDefault:   w.IsDefault,
+		ShowRating:  w.ShowRating,
 		Title:       w.Title,
 		Avatar:      avatar,
 		Description: w.Description,
@@ -49,6 +51,7 @@ func (w wishlistPersistent) FromWishlist(wishlist *wishlistPkg.Wishlist) *wishli
 		ID:          string(wishlist.ID),
 		UserID:      string(wishlist.UserID),
 		IsDefault:   wishlist.IsDefault,
+		ShowRating:  wishlist.ShowRating,
 		Title:       wishlist.Title,
 		ImageId:     avatar,
 		Description: wishlist.Description,
@@ -63,6 +66,7 @@ type itemPersistent struct {
 	ProductID          string    `db:"product_id"`
 	IsBookingAvailable bool      `db:"is_booking_available"`
 	IsBookedBy         *string   `db:"is_booked_by"`
+	Position           float64   `db:"position"`
 	CreatedAt          time.Time `db:"created_at"`
 	UpdatedAt          time.Time `db:"updated_at"`
 }
@@ -77,6 +81,7 @@ func (i itemPersistent) ToItem() *wishlistPkg.Item {
 		ID:                 wishlistPkg.ItemID{WishlistID: wishlistPkg.ID(i.WishlistID), ProductID: productPkg.ID(i.ProductID)},
 		IsBookingAvailable: i.IsBookingAvailable,
 		IsBookedBy:         isBookedBy,
+		Position:           i.Position,
 		CreatedAt:          i.CreatedAt,
 		UpdatedAt:          i.UpdatedAt,
 	}
@@ -93,6 +98,7 @@ func (i itemPersistent) FromItem(item *wishlistPkg.Item) *itemPersistent {
 		ProductID:          string(item.ID.ProductID),
 		IsBookingAvailable: item.IsBookingAvailable,
 		IsBookedBy:         isBookedBy,
+		Position:           item.Position,
 		CreatedAt:          item.CreatedAt,
 		UpdatedAt:          item.UpdatedAt,
 	}

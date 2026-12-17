@@ -2,7 +2,7 @@ package add_product_to_wishlist
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"github.com/gorilla/mux"
 	"github.com/grulex/go-wishlist/http/httputil"
 	"github.com/grulex/go-wishlist/http/usecase/types"
@@ -11,6 +11,7 @@ import (
 	filePkg "github.com/grulex/go-wishlist/pkg/file"
 	imagePkg "github.com/grulex/go-wishlist/pkg/image"
 	productPkg "github.com/grulex/go-wishlist/pkg/product"
+	"github.com/grulex/go-wishlist/pkg/txctx"
 	wishlistPkg "github.com/grulex/go-wishlist/pkg/wishlist"
 	"io"
 	"log"
@@ -40,12 +41,30 @@ type requestJson struct {
 	IsBookingAvailable bool          `json:"is_booking_available,omitempty"`
 }
 
+// errRollback is an internal sentinel: the handler result is already prepared
+// in failure, the transaction only needs to roll back.
+var errRollback = errors.New("rollback")
+
+func internalError(message string, err error) httputil.HandleResult {
+	return httputil.HandleResult{
+		Error: &httputil.HandleError{
+			Type:    httputil.ErrorInternal,
+			Message: message,
+			Err:     err,
+		},
+	}
+}
+
 func MakeAddProductToWishlistUsecase(
 	wService wishlistService,
 	pService productService,
 	fService fileService,
 	iService imageService,
+	txManager txctx.Runner,
 ) httputil.HttpUseCase {
+	if txManager == nil {
+		txManager = txctx.NoopRunner{}
+	}
 	return func(r *http.Request) httputil.HandleResult {
 		auth, ok := authPkg.FromContext(r.Context())
 		if !ok {
@@ -76,7 +95,9 @@ func MakeAddProductToWishlistUsecase(
 		}
 
 		request := requestJson{}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		// Not strict: the miniapp sends price_from with an extra "amount" field
+		// alongside "number"/"currency"; unknown-field rejection would break it.
+		if err := httputil.DecodeJSONBody(r, &request, false); err != nil {
 			return httputil.HandleResult{
 				Error: &httputil.HandleError{
 					Type:     httputil.ErrorBadData,
@@ -87,80 +108,83 @@ func MakeAddProductToWishlistUsecase(
 			}
 		}
 
-		product := &productPkg.Product{
-			Title:       request.Product.Title,
-			Price:       request.Product.PriceFrom,
-			Description: request.Product.Description,
-			Url:         request.Product.Url,
-		}
-
-		if request.Product.Image != nil && request.Product.Image.Src != "" {
-			image, result := wishlists.UploadBase64Image(r.Context(), fService, iService, request.Product.Image.Src)
-			if result.Error != nil {
-				log.Printf("Error uploading image: %v, %+v\n", result.Error, request.Product.Image)
-				return result
+		// Image/file rows, product row and wishlist item are written in one
+		// transaction (BE-12): a failure at any step rolls everything back, so
+		// no orphan product/image/file rows are left behind.
+		var failure *httputil.HandleResult
+		err := txManager.WithTx(r.Context(), func(ctx context.Context) error {
+			product := &productPkg.Product{
+				Title:       request.Product.Title,
+				Price:       request.Product.PriceFrom,
+				Description: request.Product.Description,
+				Url:         request.Product.Url,
 			}
-			product.ImageID = &image.ID
-		}
 
-		// for "copy to my wishlist" feature
-		if request.Product.ID != nil && *request.Product.ID != "" {
-			// todo "cloned from" field
-			p, err := pService.Get(r.Context(), *request.Product.ID)
-			if err != nil {
-				return httputil.HandleResult{
-					Error: &httputil.HandleError{
-						Type:    httputil.ErrorInternal,
-						Message: "Error getting product",
-						Err:     err,
-					},
+			if request.Product.Image != nil && request.Product.Image.Src != "" {
+				image, result := wishlists.UploadBase64Image(ctx, fService, iService, request.Product.Image.Src)
+				if result.Error != nil {
+					log.Printf("Error uploading image: %v, %+v\n", result.Error, request.Product.Image)
+					failure = &result
+					return errRollback
 				}
+				product.ImageID = &image.ID
 			}
 
-			product.Title = p.Title
-			product.Price = p.Price
-			product.Description = p.Description
-			product.Url = p.Url
-			product.ImageID = p.ImageID
-		}
+			// for "copy to my wishlist" feature
+			if request.Product.ID != nil && *request.Product.ID != "" {
+				// todo "cloned from" field
+				p, err := pService.Get(ctx, *request.Product.ID)
+				if err != nil {
+					if errors.Is(err, productPkg.ErrNotFound) {
+						failure = &httputil.HandleResult{
+							Error: &httputil.HandleError{
+								Type:     httputil.ErrorNotFound,
+								ErrorKey: "not_found",
+								Message:  "product not found",
+								Err:      err,
+							},
+						}
+					} else {
+						res := internalError("Error getting product", err)
+						failure = &res
+					}
+					return errRollback
+				}
 
-		if err := pService.Create(r.Context(), product); err != nil {
-			return httputil.HandleResult{
-				Error: &httputil.HandleError{
-					Type:    httputil.ErrorInternal,
-					Message: "Error creating product",
-					Err:     err,
+				product.Title = p.Title
+				product.Price = p.Price
+				product.Description = p.Description
+				product.Url = p.Url
+				product.ImageID = p.ImageID
+			}
+
+			if err := pService.Create(ctx, product); err != nil {
+				res := internalError("Error creating product", err)
+				failure = &res
+				return errRollback
+			}
+
+			item := &wishlistPkg.Item{
+				ID: wishlistPkg.ItemID{
+					WishlistID: wishlistPkg.ID(wishlistID),
+					ProductID:  product.ID,
 				},
+				IsBookingAvailable: request.IsBookingAvailable,
+				IsBookedBy:         nil,
 			}
+			if err := wService.AddWishlistItem(ctx, item); err != nil {
+				res := internalError("Error adding wishlist item", err)
+				failure = &res
+				return errRollback
+			}
+			return nil
+		})
+		if failure != nil {
+			return *failure
 		}
-
-		return addItemToWishlist(r.Context(), wishlistID, product.ID, request.IsBookingAvailable, wService)
-	}
-}
-
-func addItemToWishlist(
-	ctx context.Context,
-	wishlistID string,
-	productID productPkg.ID,
-	isBookingAvailable bool,
-	wService wishlistService,
-) httputil.HandleResult {
-	item := &wishlistPkg.Item{
-		ID: wishlistPkg.ItemID{
-			WishlistID: wishlistPkg.ID(wishlistID),
-			ProductID:  productID,
-		},
-		IsBookingAvailable: isBookingAvailable,
-		IsBookedBy:         nil,
-	}
-	if err := wService.AddWishlistItem(ctx, item); err != nil {
-		return httputil.HandleResult{
-			Error: &httputil.HandleError{
-				Type:    httputil.ErrorInternal,
-				Message: "Error adding wishlist item",
-			},
+		if err != nil {
+			return internalError("Error saving wishlist item", err)
 		}
+		return httputil.HandleResult{}
 	}
-
-	return httputil.HandleResult{}
 }
