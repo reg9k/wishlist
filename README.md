@@ -31,8 +31,6 @@ This repository combines two MIT-licensed projects by **grulex** with our own ch
 - [`grulex/go-wishlist`](https://github.com/grulex/go-wishlist) → [`backend/`](backend/)
 - [`grulex/telegram-wishlist-miniapp`](https://github.com/grulex/telegram-wishlist-miniapp) → [`miniapp/`](miniapp/)
 
-The original copyright notice, (c) 2023 grulex, and the MIT license text are retained in [`backend/LICENSE`](backend/LICENSE), [`miniapp/LICENSE`](miniapp/LICENSE) and the root [`LICENSE`](LICENSE). The git history of both upstream projects is preserved in this repository.
-
 ### What we changed
 
 Compared with upstream, this fork adds and hardens:
@@ -87,8 +85,6 @@ Telegram Mini App для вишлистов: создавайте списки �
 
 - [`grulex/go-wishlist`](https://github.com/grulex/go-wishlist) → [`backend/`](backend/)
 - [`grulex/telegram-wishlist-miniapp`](https://github.com/grulex/telegram-wishlist-miniapp) → [`miniapp/`](miniapp/)
-
-Оригинальный копирайт (c) 2023 grulex и текст MIT-лицензии сохранены в [`backend/LICENSE`](backend/LICENSE), [`miniapp/LICENSE`](miniapp/LICENSE) и корневом [`LICENSE`](LICENSE). История git обоих upstream-проектов сохранена в этом репозитории.
 
 ### Что мы изменили
 
