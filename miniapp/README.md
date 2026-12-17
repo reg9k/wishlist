@@ -24,7 +24,7 @@ Telegram Mini App for wishlists: create lists of wishes, share them with friends
 
 ## Getting started
 
-The backend is required: [go-wishlist](https://github.com/reg9k/go-wishlist) (a fork of `grulex/go-wishlist`). It must be reachable from this app at `BACKEND_HOST`.
+The backend is required: [`backend/`](../backend/) (a fork of `grulex/go-wishlist`). It must be reachable from this app at `BACKEND_HOST`.
 
 ```bash
 cp .env.example .env
@@ -85,17 +85,17 @@ The image runs `node build` (adapter-node), exposes port `3000` and allows reque
 
 ```text
 <workspace>/
-├── go-wishlist/                  # sibling checkout; the backend is built from here
-└── telegram-wishlist-miniapp/    # this repository
+├── backend/                      # Go backend; the compose stack builds it from here
+└── miniapp/                      # this mini app
 ```
 
 Prerequisites and details:
 
-- `go-wishlist/.env` must exist (the backend service uses it as `env_file`); Compose overrides `PG_HOST` to `pgwish` and points `BROWSER_PARSER_URL` at a parser relay on the Docker host (override it in `compose.yaml` if your relay lives elsewhere).
-- Set `DB_PASSWORD` in the environment or in this repository's `.env`; use the same value as `PG_PASSWORD` in `go-wishlist/.env`.
-- Set `PORT=80` and `ORIGIN=<public URL>` in this repository's `.env`: `nginx-front.conf` proxies to `miniapp:80`, not to adapter-node's default port 3000.
+- `backend/.env` must exist (the backend service uses it as `env_file`); Compose overrides `PG_HOST` to `pgwish` and points `BROWSER_PARSER_URL` at a parser relay on the Docker host (override it in `compose.yaml` if your relay lives elsewhere).
+- Set `DB_PASSWORD` in the environment or in `miniapp/.env`; use the same value as `PG_PASSWORD` in `backend/.env`.
+- Set `PORT=80` and `ORIGIN=<public URL>` in `miniapp/.env`: `nginx-front.conf` proxies to `miniapp:80`, not to adapter-node's default port 3000.
 - Run `docker compose up -d --build`. The frontend is at <http://127.0.0.1:8082>; nginx proxies `/api/` to the backend and everything else to the mini app.
-- PostgreSQL is initialised from `../go-wishlist/sql/0_init.sql`; apply the numbered backend migrations (`sql/1` to `sql/3`) after the first start, as described in the backend README.
+- PostgreSQL is initialised from `../backend/sql/0_init.sql`; apply the numbered backend migrations (`sql/1` to `sql/3`) after the first start, as described in the backend README.
 
 ## Scripts
 

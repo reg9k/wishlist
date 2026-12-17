@@ -8,7 +8,7 @@ services:
       POSTGRES_DB: wishlist
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ../go-wishlist/sql/0_init.sql:/docker-entrypoint-initdb.d/0_init.sql:ro
+      - ../backend/sql/0_init.sql:/docker-entrypoint-initdb.d/0_init.sql:ro
     networks: [wishnet]
     healthcheck:
       test: ["CMD-SHELL","pg_isready -U postgres -d wishlist"]
@@ -16,12 +16,12 @@ services:
       retries: 20
 
   backend:
-    build: ../go-wishlist
+    build: ../backend
     ports:
       - "127.0.0.1:8080:8080"
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    env_file: ../go-wishlist/.env
+    env_file: ../backend/.env
     environment:
       - PG_HOST=pgwish
       - BROWSER_PARSER_URL=http://172.18.0.1:11082

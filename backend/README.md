@@ -201,7 +201,7 @@ The browser-parser integration test is skipped unless `BROWSER_PARSE_TEST=1` and
 
 ## Companion mini app
 
-The frontend is [telegram-wishlist-miniapp](https://github.com/reg9k/telegram-wishlist-miniapp), a SvelteKit Telegram Mini App (also a fork of a grulex project). It forwards Telegram `initData` to this API and is configured with `BACKEND_HOST` pointing at this backend.
+The frontend is [miniapp/](../miniapp/), a SvelteKit Telegram Mini App (also a fork of a grulex project). It forwards Telegram `initData` to this API and is configured with `BACKEND_HOST` pointing at this backend.
 
 ## License
 
